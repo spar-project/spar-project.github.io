@@ -1,0 +1,32 @@
+name: Initialize SPAR website
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/initialize.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Copy the verified static site without its history
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f index.html; then exit 0; fi
+          release=f8feebf9c69b5bb5f6442880aa315fadf4cd8b45
+          host=$(printf '%s' "$GITHUB_ACTOR" | tr '[:upper:]' '[:lower:]')
+          git fetch -q --no-tags --depth=1 "https://github.com/$host/$host.github.io.git" "$release"
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = 648897b0ce397c23bb1588c1edea0574c6ad543b
+          git archive "$release" -- .nojekyll index.html '*.css' '*.js' assets media | tar -x
+          test "$(find media -name '*.mp4' | wc -l)" -eq 42
+          git show "$release:README.md" | sed "s|https://$host.github.io/|https://spar-project.github.io/|g" > README.md
+          grep -qF 'https://spar-project.github.io/' README.md
+          if grep -riIF "$host.github.io" -- README.md index.html *.js *.css assets media; then exit 1; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .nojekyll README.md index.html *.css *.js assets media
+          git commit -q -m 'Publish SPAR with 21 synchronized driving comparisons'
+          git push origin HEAD:main
